@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:02,469
+Welcome to the seaside bakery.
+
+2
+00:00:02,469 --> 00:00:05,243
+The first batch comes out at six.
+
+3
+00:00:05,243 --> 00:00:08,142
+Our bestseller is the sea sold roll.
+
+4
+00:00:08,142 --> 00:00:10,821
+The dough takes twenty minutes to knead.
+
+5
+00:00:10,821 --> 00:00:13,485
+An orange cat sits by the window.
+
+6
+00:00:13,485 --> 00:00:15,959
+It waits for the first customer.
+
+7
+00:00:15,959 --> 00:00:17,988
+If you like fresh bread,
+
+8
+00:00:17,988 --> 00:00:20,088
+come early next time.

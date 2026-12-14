@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file: blob:; connect-src 'none'">
+<title>对稿 · CueWeave</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#1a302e;font:15px/1.55 "Microsoft YaHei",sans-serif}main,header{max-width:1140px;margin:auto;padding:0 32px}
+header,.bar,.tools,.brand,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:78px}header b{font-size:21px;letter-spacing:-.5px}
+.logo{display:flex;align-items:center;justify-content:center;gap:3px;width:37px;height:37px;border-radius:11px;background:#104c43}
+i{width:3px;height:10px;background:#b6efd3;border-radius:5px}i:nth-child(2){height:22px}i:nth-child(3){height:16px}
+small,.caption,footer{color:#5f726d;font-size:13px}h1{font-size:29px;margin:0 0 4px;letter-spacing:-.7px}p{margin:4px 0}
+button,label{border:1px solid #d8dfda;background:#fff;color:#284d45;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit;font-size:14px}
+button:hover,label:hover{background:#e3f4e9}button:disabled{opacity:.45;cursor:default}.primary,.on{background:#124f44;color:white;border-color:#124f44}.primary:hover,.on:hover{background:#206557}
+.hero{background:#133f38;color:#fff;padding:24px 28px;border-radius:16px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.hero p{color:#cee4db;font-size:14px}.meter{min-width:180px;color:#bcecd8;font-size:13px}.meter strong{font:600 31px/1.4 Arial;color:#fff}progress{display:block;width:100%;height:7px;accent-color:#8ce7b5}
+.bar{padding:20px 0 14px;background:#f4f5f2;position:sticky;top:0;z-index:2}.bar button{font-size:13px}
+.list{background:#fff;border:1px solid #dde3df;border-radius:12px;overflow:hidden}
+.row{display:grid;grid-template-columns:105px minmax(0,1fr) minmax(0,1fr) 190px;gap:15px;align-items:center;padding:17px 19px;border-top:1px solid #e8ece9}
+.row:first-child{border:0}.row.head{background:#e9eee9;padding:10px 19px;color:#597069;font-size:13px}
+.row.warn{box-shadow:inset 4px 0 #edaa48}.row.done{box-shadow:inset 4px 0 #38a47d}.row.playing{background:#eef9f4}
+.row button{padding:6px 9px;font-size:13px}.time{font:14px monospace!important;color:#196955;background:#edf7f1;border:0}
+.edit{font:inherit;color:#19332d;overflow-wrap:anywhere;padding:7px;border-radius:6px;border:1px solid #dfe6e0;min-height:39px;white-space:pre-wrap}.edit:focus{outline:2px solid #51ac91}
+.ref{overflow-wrap:anywhere}mark{background:#ffe4b3;color:#843e09;border-radius:3px;padding:1px}.status{display:block;margin:5px 0 0 8px;color:#aa5a0e;font-size:12px}
+.done .status{color:#127450}.gap{color:#aa5a0e;font-size:13px}.actions{gap:4px;justify-content:flex-end;flex-wrap:wrap}
+footer{margin:16px 0 36px}.empty{padding:38px;text-align:center;color:#256252}
+@media(max-width:820px){header,main{padding:0 13px}.hero,.bar,header,.tools{flex-wrap:wrap}.row{grid-template-columns:92px 1fr;gap:9px;padding:14px}.row.head,header small{display:none}.edit,.actions{grid-column:2}.actions{justify-content:flex-start}.bar{position:static}.hero{padding:17px}.meter{width:100%}header b{font-size:16px}}
+</style>
+<header><div class="brand"><span class="logo"><i></i><i></i><i></i><i></i></span><b>对稿 · CueWeave</b></div><small>仅在本机处理　/　离线校对</small><button class="primary" id="download">导出字幕 ↓</button></header>
+<main>
+<section class="hero"><div><h1 id="headline"></h1><p>先点时间回听，再决定保留口播还是采用原稿。右侧字幕可直接修改。</p></div><div class="meter"><strong id="count"></strong> 已确认<progress id="meter"></progress></div></section>
+<div class="bar"><div class="tools"><button id="pending">待确认</button><button id="all">全部</button><button id="done">已确认</button></div>
+<div class="tools"><button id="pause">停止试听</button><label for="pick" id="source">选本机音视频</label><input hidden type="file" accept="audio/*,video/*" id="pick"></div></div>
+<div class="list" id="list"></div>
+<footer>差异只供参考，未改动的行按识别结果导出。导出保留原时间，漏读提示不会自动补进字幕。关闭前请先导出，修改只保存在当前页面。</footer></main>
+<audio id="voice" preload="metadata"></audio>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id), audio=$('voice');
+const rows=data.rows.map(r=>({...r,value:r.text,done:false}));
+let mode=rows.some(r=>r.issue)?'pending':'all',active=null,stopAt=0,changed=false,objectURL;
+function node(kind,txt='',cls=''){const el=document.createElement(kind);el.className=cls;el.textContent=txt;return el}
+function btn(text,fn,cls=''){const b=node('button',text,cls);b.onclick=fn;return b}
+function two(n){return String(n).padStart(2,'0')}
+function clock(ms){return [Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(two).join(':')+','+String(ms%1000).padStart(3,'0')}
+function stop(){audio.pause();if(active)active.classList.remove('playing');active=null}
+$('pause').onclick=stop;
+audio.ontimeupdate=()=>{if(audio.currentTime>=stopAt)stop()};
+audio.onended=stop;
+if(data.audio){audio.src='voice.wav';$('source').textContent='切换试听文件'}
+$('pick').onchange=e=>{const f=e.target.files[0];if(!f)return;stop();if(objectURL)URL.revokeObjectURL(objectURL);objectURL=URL.createObjectURL(f);audio.src=objectURL;$('source').textContent='切换试听文件'};
+function play(r,line){
+ if(!audio.src){$('pick').click();return}
+ stop();active=line;line.classList.add('playing');stopAt=r.end/1000+.1;audio.currentTime=Math.max(0,r.start/1000-.12);
+ audio.play().catch(()=>{stop();alert('无法播放，请选择对应的本机音频或视频。')})
+}
+function highlight(el,a,b){
+ let x=0,y=0;while(x<a.length&&a[x]===b[x])x++;
+ while(y<Math.min(a.length,b.length)-x&&a[a.length-1-y]===b[b.length-1-y])y++;
+ el.append(a.slice(0,x),node('mark',a.slice(x,a.length-y)),a.slice(a.length-y));
+}
+function draw(){
+ const todo=rows.filter(r=>r.issue&&!r.done).length,done=rows.filter(r=>r.done).length,total=todo+done;
+ $('headline').textContent=todo?'还有 '+todo+' 处差异待确认':'待确认的差异已清空';
+ $('count').textContent=done+' / '+total;$('meter').max=total||1;$('meter').value=total?done:1;
+ for(const [k,label,n] of [['pending','待确认',todo],['all','全部',rows.length],['done','已确认',done]]){
+  $(k).className=k===mode?'on':'';$(k).textContent=label+'  '+n;$(k).onclick=()=>{mode=k;draw()}
+ }
+ const box=$('list');box.replaceChildren();const head=node('div','','row head');
+ for(const s of ['回听','原稿','要导出的字幕 · 可改字','选择'])head.append(node('span',s));box.append(head);
+ for(const r of rows){
+  if(mode==='pending'&&(!r.issue||r.done)||mode==='done'&&!r.done)continue;
+  const line=node('div','','row '+(r.done?'done':r.issue?'warn':''));
+  const time=node('div');time.append(btn('▶ '+clock(r.start).slice(r.start<3600000?3:0,8),()=>play(r,line),'time'));
+  if(r.issue)time.append(node('span',r.done?'已确认':r.gap?'可能漏读':'文字不同','status'));
+  const ref=node('div','','ref');if(r.gap)ref.append(node('div','前面可能漏了「'+r.gap+'」','gap'));
+  if(!r.ref)ref.append('稿中无对应文字');else if(r.issue)highlight(ref,r.ref,r.text);else ref.append(r.ref);
+  const edit=node('div','','edit');
+  if(r.issue && !r.done && r.value===r.text)highlight(edit,r.value,r.ref);else edit.textContent=r.value;edit.contentEditable='plaintext-only';edit.setAttribute('aria-label','编辑字幕');
+  edit.oninput=()=>{r.value=edit.innerText.replace(/\s+/g,' ').trim();changed=true};
+  edit.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();edit.blur()}};
+  const acts=node('div','','actions');
+  function choose(value){if(!value)return alert('字幕不能为空');r.value=value;r.done=true;changed=true;stop();draw()}
+  if(r.done)acts.append(btn('撤销确认',()=>{r.done=false;r.value=r.text;draw()}));
+  else if(r.issue){const take=btn('用原稿',()=>choose(r.ref));take.disabled=!r.ref;acts.append(take,btn('确认右侧',()=>choose(r.value),'primary'))}
+  else acts.append(btn('还原',()=>{r.value=r.text;edit.textContent=r.text}));
+  line.append(time,ref,edit,acts);box.append(line)
+ }
+ if(box.children.length===1)box.append(node('div',mode==='done'?'还没有确认过的行':'没有待确认的差异，可以查看全部字幕。','empty'));
+}
+$('download').onclick=()=>{
+ if(rows.some(r=>!r.value.trim()))return alert('有空字幕，请补全后再导出。');
+ const body=rows.map((r,i)=>[i+1,clock(r.start)+' --> '+clock(r.end),r.value].join('\n')).join('\n\n');
+ const link=node('a');link.href=URL.createObjectURL(new Blob(['\ufeff',body,'\n'],{type:'text/plain;charset=utf-8'}));link.download='CueWeave.srt';link.click();changed=false;setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+};
+window.onbeforeunload=e=>{if(changed){e.preventDefault();e.returnValue=''}};
+draw();
+</script></html>
